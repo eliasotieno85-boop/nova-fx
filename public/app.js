@@ -1,0 +1,20 @@
+const $=s=>document.querySelector(s);
+let token=localStorage.getItem("nova_token")||"";
+let user=null;
+const money=n=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(n);
+async function api(url,options={}){const headers={"Content-Type":"application/json",...(options.headers||{})};if(token)headers.Authorization="Bearer "+token;const r=await fetch(url,{...options,headers});const data=await r.json().catch(()=>({error:"Unexpected server response."}));if(!r.ok)throw new Error(data.error||"Request failed.");return data;}
+function msg(id,text){$(id).textContent=text||"";}
+function toast(text){const el=$("#toast");el.textContent=text;el.classList.add("show");setTimeout(()=>el.classList.remove("show"),3500);}
+function showAuth(){ $("#auth-panel").classList.remove("hidden");$("#dashboard").classList.add("hidden");$("#signout").classList.add("hidden");$("#hero-balance").textContent="Virtual demo funds"; }
+function showDashboard(){ $("#auth-panel").classList.add("hidden");$("#dashboard").classList.remove("hidden");$("#signout").classList.remove("hidden");$("#holder").textContent=user.name;$("#balance").textContent=money(user.balance);$("#hero-balance").textContent=money(user.balance); }
+async function refresh(){if(!token){showAuth();return;}try{const d=await api("/api/me");user=d.user;showDashboard();await Promise.all([loadQuotes(),loadOrders()]);}catch{token="";localStorage.removeItem("nova_token");showAuth();}}
+function saveSession(d){token=d.token;user=d.user;localStorage.setItem("nova_token",token);refresh();toast("Signed in to your demo account.");}
+$("#login-form").addEventListener("submit",async e=>{e.preventDefault();const f=new FormData(e.currentTarget);try{saveSession(await api("/api/login",{method:"POST",body:JSON.stringify(Object.fromEntries(f))}));}catch(err){msg("#login-msg",err.message);}});
+$("#register-form").addEventListener("submit",async e=>{e.preventDefault();const f=new FormData(e.currentTarget);try{saveSession(await api("/api/register",{method:"POST",body:JSON.stringify(Object.fromEntries(f))}));}catch(err){msg("#register-msg",err.message);}});
+$("#signout").addEventListener("click",()=>{token="";user=null;localStorage.removeItem("nova_token");showAuth();toast("Signed out.");});
+async function loadQuotes(){const d=await api("/api/quotes");$("#quotes").innerHTML=d.quotes.map(q=>'<div class="quote"><small>'+q.symbol+'</small><strong>'+q.price.toFixed(q.price>100?2:4)+'</strong><small>SIMULATED</small></div>').join("");$("#symbol").innerHTML=d.quotes.map(q=>'<option value="'+q.symbol+'">'+q.symbol+'</option>').join("");}
+async function loadOrders(){const d=await api("/api/orders");$("#orders").innerHTML=d.orders.length?d.orders.map(o=>'<div class="order"><span><b>'+o.side+' '+o.symbol+'</b><br>'+o.quantity+' @ '+Number(o.price).toFixed(4)+' · '+o.status+'</span>'+(o.status==="OPEN"?'<button data-close="'+o.id+'">Close</button>':"")+'</div>').join(""):"No demo orders yet.";$("#orders").querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",async()=>{try{await api("/api/orders/"+b.dataset.close+"/close",{method:"POST"});await refresh();toast("Demo position closed.");}catch(e){toast(e.message);}}));}
+$("#order-form").addEventListener("submit",async e=>{e.preventDefault();const f=new FormData(e.currentTarget);try{const d=await api("/api/orders",{method:"POST",body:JSON.stringify({symbol:f.get("symbol"),side:f.get("side"),quantity:Number(f.get("quantity"))})});msg("#order-msg",d.notice);await refresh();}catch(err){msg("#order-msg",err.message);}});
+$("#lead-form").addEventListener("submit",async e=>{e.preventDefault();const f=new FormData(e.currentTarget);try{const d=await api("/api/leads",{method:"POST",body:JSON.stringify(Object.fromEntries(f))});msg("#lead-msg",d.message);e.currentTarget.reset();}catch(err){msg("#lead-msg",err.message);}});
+refresh();
+if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js").catch(()=>{}));
