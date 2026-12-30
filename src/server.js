@@ -73,7 +73,7 @@ function validPassword(p){return typeof p==="string" && p.length>=10 && p.length
 app.get("/api/health",(req,res)=>res.json({ok:true,service:"nova-fx-demo",liveTrading:false,payments:false}));
 app.post("/api/register", (req,res)=>{
  const name=String(req.body.name||"").trim().slice(0,80), email=cleanEmail(req.body.email), password=req.body.password;
- if(name.length<2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !validPassword(password)) return res.status(400).json({error:"Enter a name, valid email, and password of at least 10 characters."});
+ if(name.length<2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !validPassword(password) || (process.env.ADMIN_EMAIL && email===cleanEmail(process.env.ADMIN_EMAIL))) return res.status(400).json({error:"Enter a name, valid email, and password of at least 10 characters."});
  try{
   const info=db.prepare("INSERT INTO users(name,email,password_hash) VALUES(?,?,?)").run(name,email,bcrypt.hashSync(password,12));
   const user=db.prepare("SELECT id,name,email,balance FROM users WHERE id=?").get(info.lastInsertRowid);
