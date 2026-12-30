@@ -2,28 +2,32 @@
 
 Nova FX is a demo-only trading and investor-readiness application. It is not a licensed brokerage platform.
 
-## Current scope
-- User registration and login
-- Demo account with virtual funds
-- Simulated quotes and demo orders
-- Demo positions and close-position workflow
+## Included features
+- Email/password registration and login
+- Virtual demo balance (USD 10,000)
+- Simulated quotes for EURUSD, GBPUSD, USDJPY, XAUUSD and USDKES
+- Demo orders, positions and close-position workflow
 - Investor/partner enquiry form
-- Admin overview and lead status management
-- Audit log and installable PWA frontend
+- Admin API for overview, enquiries and audit activity
+- Installable progressive web app (PWA) shell and responsive frontend
+- SQLite persistence when deployed with a mounted Render disk
 
 ## Important restrictions
-Live trading, real-money deposits and withdrawals, payment processing, and MT5 execution are disabled. Do not use this application to accept client funds or execute real trades. Enable those capabilities only after obtaining all required Kenyan regulatory approvals and completing the necessary security, operational, and payment-provider reviews.
+Live trading, real-money deposits and withdrawals, payment processing, and MT5 execution are not implemented. Do not use this application to accept client funds or execute real trades. Enable those capabilities only after obtaining all required Kenyan regulatory approvals and completing legal, security, operational, and payment-provider reviews. All quotes and orders are simulated.
 
 ## Run locally
 1. Install Node.js 20 or newer.
 2. Run `npm install`.
 3. Copy `.env.example` to `.env`.
-4. Set a strong `JWT_SECRET` and admin credentials in `.env`.
-5. Run `npm start`.
-6. Open `http://localhost:3000`.
+4. Set `JWT_SECRET` to a random value of at least 32 characters.
+5. Set `ADMIN_EMAIL` and a strong `ADMIN_PASSWORD` (at least 14 characters).
+6. Run `npm start`.
+7. Open `http://localhost:3000`.
 
-## Render
-The included `render.yaml` defines a Node web service with a persistent disk for SQLite. Configure the required admin environment variables in Render before approving a deployment. Never commit `.env` or database files.
+The administrator account is created automatically on first startup if the configured email does not already exist. Sign in with those admin credentials. The admin overview endpoint is `GET /api/admin/overview`; lead status can be updated with `PATCH /api/admin/leads/:id`.
+
+## Render deployment
+The included `render.yaml` defines a Node web service with a persistent disk for SQLite. Render requires billing/payment details for the Starter service and persistent disk. Configure `ADMIN_EMAIL` and `ADMIN_PASSWORD` as secret environment variables in Render before the first successful startup. Render generates `JWT_SECRET` automatically. Never commit `.env` or database files.
 
 ## Production hardening
-Before public production use, conduct a security review, configure backups and monitoring, enforce HTTPS, review authentication and admin access, and verify applicable legal and regulatory requirements.
+This is a demo MVP, not a production brokerage. Before public investor or customer use, conduct an independent security review, configure backups and monitoring, review privacy/data-retention requirements, strengthen admin controls, and verify applicable Kenyan legal and regulatory requirements. The SQLite disk is single-instance storage; plan a managed database migration before scaling horizontally.
