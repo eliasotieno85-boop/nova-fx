@@ -43,6 +43,15 @@ CREATE TABLE IF NOT EXISTS audit (
 );
 \`);
 const audit = db.prepare("INSERT INTO audit(user_id,action,detail) VALUES(?,?,?)");
+if (process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
+  if (process.env.ADMIN_PASSWORD.length < 14) throw new Error("ADMIN_PASSWORD must be at least 14 characters.");
+  const adminEmail = cleanEmail(process.env.ADMIN_EMAIL);
+  const exists = db.prepare("SELECT id FROM users WHERE email=?").get(adminEmail);
+  if (!exists) {
+    db.prepare("INSERT INTO users(name,email,password_hash,balance) VALUES(?,?,?,0)")
+      .run("Nova FX Administrator", adminEmail, bcrypt.hashSync(process.env.ADMIN_PASSWORD, 12));
+  }
+}
 const quotes = { EURUSD:1.0842, GBPUSD:1.2718, USDJPY:157.35, XAUUSD:2628.4, USDKES:129.4 };
 app.disable("x-powered-by");
 app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc:["'self'"], scriptSrc:["'self'"], styleSrc:["'self'"], imgSrc:["'self'","data:"], connectSrc:["'self'"], objectSrc:["'none'"], upgradeInsecureRequests: [] }}}));
