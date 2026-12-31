@@ -6,6 +6,7 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const Database = require("better-sqlite3");
 const path = require("path");
+const crypto = require("crypto");
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -54,6 +55,10 @@ if (process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
   }
 }
 const quotes = { EURUSD:1.0842, GBPUSD:1.2718, USDJPY:157.35, XAUUSD:2628.4, USDKES:129.4 };
+const allowedQuoteSymbols = new Set(Object.keys(quotes));
+let mt5Quotes = new Map();
+let mt5UpdatedAt = 0;
+let mt5Server = "";
 app.disable("x-powered-by");
 app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc:["'self'"], scriptSrc:["'self'"], styleSrc:["'self'"], imgSrc:["'self'","data:"], connectSrc:["'self'"], objectSrc:["'none'"], upgradeInsecureRequests: [] }}}));
 app.use(express.json({limit:"20kb"}));
@@ -93,7 +98,26 @@ app.get("/api/me",auth,(req,res)=>{
  if(!user) return res.status(404).json({error:"Account not found."});
  res.json({user});
 });
-app.get("/api/quotes",auth,(req,res)=>res.json({quotes:Object.entries(quotes).map(([symbol,price],i)=>({symbol,price:price*(1+Math.sin(Date.now()/60000+i)*0.0008)})),simulated:true}));
+app.post("/api/mt5/quotes",(req,res)=>{
+ const expected=process.env.MT5_BRIDGE_KEY, provided=String(req.get("x-nova-bridge-key")||"");
+ if(!expected || !provided || Buffer.byteLength(expected)!==Buffer.byteLength(provided) || !crypto.timingSafeEqual(Buffer.from(expected),Buffer.from(provided))) return res.status(401).json({error:"Unauthorized bridge."});
+ const incoming=Array.isArray(req.body.quotes)?req.body.quotes:[];
+ if(incoming.length<1 || incoming.length>20) return res.status(400).json({error:"Provide between 1 and 20 quotes."});
+ const next=new Map();
+ for(const q of incoming){
+  const symbol=String(q.symbol||"").toUpperCase(), bid=Number(q.bid), ask=Number(q.ask), price=Number(q.price);
+  if(!allowedQuoteSymbols.has(symbol) || !Number.isFinite(bid) || !Number.isFinite(ask) || !Number.isFinite(price) || bid<=0 || ask<bid || price<=0) continue;
+  next.set(symbol,{symbol,bid,ask,price});
+ }
+ if(!next.size) return res.status(400).json({error:"No supported valid quotes received."});
+ mt5Quotes=next; mt5UpdatedAt=Date.now(); mt5Server=String(req.body.server||"MT5 demo").slice(0,80);
+ res.json({ok:true,received:next.size,updatedAt:new Date(mt5UpdatedAt).toISOString()});
+});
+app.get("/api/quotes",(req,res)=>{
+ const ageMs=Date.now()-mt5UpdatedAt;
+ if(mt5Quotes.size && ageMs<=30000) return res.json({quotes:Array.from(mt5Quotes.values()),live:true,simulated:false,source:"Exness MT5 demo",server:mt5Server,updatedAt:new Date(mt5UpdatedAt).toISOString(),ageSeconds:Math.floor(ageMs/1000)});
+ res.json({quotes:Object.entries(quotes).map(([symbol,price],i)=>({symbol,price:price*(1+Math.sin(Date.now()/60000+i)*0.0008)})),live:false,simulated:true,source:"Simulated fallback",updatedAt:null,ageSeconds:null});
+});
 app.get("/api/orders",auth,(req,res)=>res.json({orders:db.prepare("SELECT id,symbol,side,quantity,price,status,created_at,closed_at FROM orders WHERE user_id=? ORDER BY id DESC LIMIT 100").all(req.user.sub)}));
 app.post("/api/orders",auth,(req,res)=>{
  const symbol=String(req.body.symbol||"").toUpperCase(), side=String(req.body.side||"").toUpperCase(), quantity=Number(req.body.quantity);
