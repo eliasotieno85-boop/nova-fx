@@ -67,8 +67,9 @@ void OnTimer()
 
 int OnInit()
 {
-   if(PushIntervalSeconds<2) PushIntervalSeconds=2;
-   EventSetTimer(PushIntervalSeconds);
+   int intervalSeconds=PushIntervalSeconds;
+   if(intervalSeconds<2) intervalSeconds=2;
+   EventSetTimer(intervalSeconds);
    Print("Nova FX read-only bridge started. No trade functions are used.");
    return INIT_SUCCEEDED;
 }
