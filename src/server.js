@@ -115,7 +115,7 @@ app.post("/api/mt5/quotes",(req,res)=>{
 });
 app.get("/api/quotes",(req,res)=>{
  const ageMs=Date.now()-mt5UpdatedAt;
- if(mt5Quotes.size && ageMs<=30000) return res.json({quotes:Array.from(mt5Quotes.values()),live:true,simulated:false,source:"Exness MT5 demo",server:mt5Server,updatedAt:new Date(mt5UpdatedAt).toISOString(),ageSeconds:Math.floor(ageMs/1000)});
+ if(process.env.MT5_PUBLIC_DISPLAY_ENABLED==="true" && mt5Quotes.size && ageMs<=30000) return res.json({quotes:Array.from(mt5Quotes.values()),live:true,simulated:false,source:"Exness MT5 demo",server:mt5Server,updatedAt:new Date(mt5UpdatedAt).toISOString(),ageSeconds:Math.floor(ageMs/1000)});
  res.json({quotes:Object.entries(quotes).map(([symbol,price],i)=>({symbol,price:price*(1+Math.sin(Date.now()/60000+i)*0.0008)})),live:false,simulated:true,source:"Simulated fallback",updatedAt:null,ageSeconds:null});
 });
 app.get("/api/orders",auth,(req,res)=>res.json({orders:db.prepare("SELECT id,symbol,side,quantity,price,status,created_at,closed_at FROM orders WHERE user_id=? ORDER BY id DESC LIMIT 100").all(req.user.sub)}));
