@@ -31,3 +31,16 @@ The included `render.yaml` defines a Node web service with a persistent disk for
 
 ## Production hardening
 This is a demo MVP, not a production brokerage. Before public investor or customer use, conduct an independent security review, configure backups and monitoring, review privacy/data-retention requirements, strengthen admin controls, and verify applicable Kenyan legal and regulatory requirements. The SQLite disk is single-instance storage; plan a managed database migration before scaling horizontally.
+
+## Payment sandbox (test requests only)
+
+The payment-readiness API records deposit and withdrawal requests for workflow testing. It does **not** connect to Safaricom Daraja, a bank, a card processor, or any payout provider. It does not initiate STK Push, collect money, reserve funds, credit wallets, or send payouts. The payment mode endpoint always reports `SANDBOX_ONLY`.
+
+Authenticated endpoints:
+- `GET /api/payments/mode` — confirms sandbox-only status.
+- `POST /api/payments/deposits` — JSON body: `{"amount":500,"method":"MPESA"}` or `{"amount":500,"method":"BANK"}`.
+- `POST /api/payments/withdrawals` — same body shape; records a request only.
+- `GET /api/payments` — lists the signed-in user's requests.
+- Admin: `PATCH /api/admin/payments/:id` with `{"status":"APPROVED_FOR_SANDBOX"}` or `{"status":"REJECTED"}`. Approval is a workflow test status only and never moves funds.
+
+Amounts are KES 100–1,000,000. Do not submit real customer payment details or send money based on these test requests. A production payment integration requires provider onboarding, verified callback signatures, idempotent reconciliation, secure secrets, independent security review, client-money controls, and all applicable regulatory approvals. Live money movement remains disabled.
