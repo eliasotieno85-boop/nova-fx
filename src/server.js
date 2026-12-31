@@ -38,6 +38,15 @@ CREATE TABLE IF NOT EXISTS leads (
  message TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'NEW',
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS payment_requests (
+ id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
+ direction TEXT NOT NULL CHECK(direction IN ('DEPOSIT','WITHDRAWAL')),
+ method TEXT NOT NULL CHECK(method IN ('MPESA','BANK')),
+ amount REAL NOT NULL CHECK(amount > 0), currency TEXT NOT NULL DEFAULT 'KES',
+ status TEXT NOT NULL DEFAULT 'PENDING_REVIEW' CHECK(status IN ('PENDING_REVIEW','APPROVED_FOR_SANDBOX','REJECTED')),
+ provider_reference TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ reviewed_at TEXT, reviewed_by INTEGER
+);
 CREATE TABLE IF NOT EXISTS audit (
  id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, action TEXT NOT NULL,
  detail TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -118,6 +127,36 @@ app.get("/api/quotes",(req,res)=>{
  if(process.env.MT5_PUBLIC_DISPLAY_ENABLED==="true" && mt5Quotes.size && ageMs<=30000) return res.json({quotes:Array.from(mt5Quotes.values()),live:true,simulated:false,source:"Exness MT5 demo",server:mt5Server,updatedAt:new Date(mt5UpdatedAt).toISOString(),ageSeconds:Math.floor(ageMs/1000)});
  res.json({quotes:Object.entries(quotes).map(([symbol,price],i)=>({symbol,price:price*(1+Math.sin(Date.now()/60000+i)*0.0008)})),live:false,simulated:true,source:"Simulated fallback",updatedAt:null,ageSeconds:null});
 });
+
+const paymentMode = "SANDBOX_ONLY";
+app.get("/api/payments/mode", (req,res)=>res.json({mode:paymentMode,realMoneyEnabled:false,providerConnected:false,notice:"Test requests only. No money is collected, transferred, or credited."}));
+app.post("/api/payments/deposits",auth,(req,res)=>{
+ const amount=Number(req.body.amount), method=String(req.body.method||"").toUpperCase();
+ if(!Number.isFinite(amount) || amount<100 || amount>1000000 || !["MPESA","BANK"].includes(method)) return res.status(400).json({error:"Enter a KES amount from 100 to 1,000,000 and choose M-Pesa or bank transfer."});
+ const id=crypto.randomUUID();
+ db.prepare("INSERT INTO payment_requests(id,user_id,direction,method,amount) VALUES(?,?,'DEPOSIT',?,?)").run(id,req.user.sub,method,amount);
+ audit.run(req.user.sub,"SANDBOX_DEPOSIT_REQUEST",method+" KES "+amount+"; no payment initiated");
+ res.status(201).json({request:{id,direction:"DEPOSIT",method,amount,currency:"KES",status:"PENDING_REVIEW"},notice:"Sandbox request recorded only. Do not send money; no M-Pesa prompt or bank payment has been initiated."});
+});
+app.post("/api/payments/withdrawals",auth,(req,res)=>{
+ const amount=Number(req.body.amount), method=String(req.body.method||"").toUpperCase();
+ if(!Number.isFinite(amount) || amount<100 || amount>1000000 || !["MPESA","BANK"].includes(method)) return res.status(400).json({error:"Enter a KES amount from 100 to 1,000,000 and choose M-Pesa or bank transfer."});
+ const id=crypto.randomUUID();
+ db.prepare("INSERT INTO payment_requests(id,user_id,direction,method,amount) VALUES(?,?,'WITHDRAWAL',?,?)").run(id,req.user.sub,method,amount);
+ audit.run(req.user.sub,"SANDBOX_WITHDRAWAL_REQUEST",method+" KES "+amount+"; no payout initiated");
+ res.status(201).json({request:{id,direction:"WITHDRAWAL",method,amount,currency:"KES",status:"PENDING_REVIEW"},notice:"Sandbox request recorded only. No funds have been reserved or transferred."});
+});
+app.get("/api/payments",auth,(req,res)=>res.json({requests:db.prepare("SELECT id,direction,method,amount,currency,status,created_at,reviewed_at FROM payment_requests WHERE user_id=? ORDER BY created_at DESC LIMIT 100").all(req.user.sub),realMoneyEnabled:false}));
+app.patch("/api/admin/payments/:id",auth,admin,(req,res)=>{
+ const status=String(req.body.status||"").toUpperCase();
+ if(!["APPROVED_FOR_SANDBOX","REJECTED"].includes(status)) return res.status(400).json({error:"Status must be APPROVED_FOR_SANDBOX or REJECTED."});
+ const item=db.prepare("SELECT id,user_id,direction,amount,method FROM payment_requests WHERE id=?").get(String(req.params.id));
+ if(!item) return res.status(404).json({error:"Payment request not found."});
+ db.prepare("UPDATE payment_requests SET status=?,reviewed_at=CURRENT_TIMESTAMP,reviewed_by=? WHERE id=?").run(status,req.user.sub,item.id);
+ audit.run(req.user.sub,"SANDBOX_PAYMENT_REVIEW",item.direction+" "+item.method+" KES "+item.amount+" -> "+status+"; no funds moved");
+ res.json({ok:true,status,realMoneyEnabled:false,notice:"Review status updated for testing only. This action never credits a wallet or transfers funds."});
+});
+
 app.get("/api/orders",auth,(req,res)=>res.json({orders:db.prepare("SELECT id,symbol,side,quantity,price,status,created_at,closed_at FROM orders WHERE user_id=? ORDER BY id DESC LIMIT 100").all(req.user.sub)}));
 app.post("/api/orders",auth,(req,res)=>{
  const symbol=String(req.body.symbol||"").toUpperCase(), side=String(req.body.side||"").toUpperCase(), quantity=Number(req.body.quantity);
