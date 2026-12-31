@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS audit (
  detail TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 \`);
+const cleanEmail = e => String(e||"").trim().toLowerCase();
 const audit = db.prepare("INSERT INTO audit(user_id,action,detail) VALUES(?,?,?)");
 if (process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
   if (process.env.ADMIN_PASSWORD.length < 14) throw new Error("ADMIN_PASSWORD must be at least 14 characters.");
@@ -58,7 +59,6 @@ app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc:["'self'"], s
 app.use(express.json({limit:"20kb"}));
 app.use(rateLimit({windowMs:15*60*1000,limit:250,standardHeaders:true,legacyHeaders:false}));
 app.use(express.static(path.join(__dirname,"..","public"),{ extensions:["html"] }));
-const cleanEmail = e => String(e||"").trim().toLowerCase();
 function tokenFor(user){ return jwt.sign({sub:user.id,email:user.email},JWT_SECRET,{expiresIn:"12h",issuer:"nova-fx"}); }
 function auth(req,res,next){
  const raw=(req.headers.authorization||"").replace(/^Bearer\s+/i,"");
@@ -125,7 +125,7 @@ app.post("/api/leads",(req,res)=>{
  res.status(201).json({ok:true,message:"Thank you. Your enquiry has been received."});
 });
 app.get("/api/admin/overview",auth,admin,(req,res)=>{
- res.json({users:db.prepare("SELECT COUNT(*) n FROM users").get().n,leads:db.prepare("SELECT COUNT(*) n FROM leads").get().n,orders:db.prepare("SELECT COUNT(*) n FROM orders").get().n,recentLeads:db.prepare("SELECT id,name,email,message,status,created_at FROM leads ORDER BY id DESC LIMIT 30").all(),audit:db.prepare("SELECT action,detail,created_at FROM audit ORDER BY id DESC LIMIT 30").all()});
+ res.json({users:db.prepare("SELECT COUNT(*) n FROM users").get().n,leads:db.prepare("SELECT COUNT(*) n FROM leads").get().n,orders:db.prepare("SELECT COUNT(*) n FROM orders").get().n,recentUsers:db.prepare("SELECT id,name,email,balance,created_at FROM users ORDER BY id DESC LIMIT 50").all(),recentLeads:db.prepare("SELECT id,name,email,message,status,created_at FROM leads ORDER BY id DESC LIMIT 30").all(),audit:db.prepare("SELECT action,detail,created_at FROM audit ORDER BY id DESC LIMIT 30").all()});
 });
 app.patch("/api/admin/leads/:id",auth,admin,(req,res)=>{
  const status=String(req.body.status||"").toUpperCase();
