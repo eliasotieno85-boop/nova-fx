@@ -20,7 +20,7 @@ fs.mkdirSync(path.dirname(dbPath), { recursive: true });
 const db = new Database(dbPath);
 db.pragma("journal_mode = WAL");
 db.pragma("foreign_keys = ON");
-db.exec(\`
+db.exec(`
 CREATE TABLE IF NOT EXISTS users (
  id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT UNIQUE NOT NULL,
  password_hash TEXT NOT NULL, name TEXT NOT NULL, balance REAL NOT NULL DEFAULT 10000,
@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS audit (
  id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, action TEXT NOT NULL,
  detail TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-\`);
+`);
 const cleanEmail = e => String(e||"").trim().toLowerCase();
 const audit = db.prepare("INSERT INTO audit(user_id,action,detail) VALUES(?,?,?)");
 if (process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
